@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Gap Analysis</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --surface2: #f0f2f5; --border: #e2e5ea;
+    --accent: #0073e6; --accent2: #e8500a; --warn: #b07d00; --text: #1a1d23;
+    --muted: #6b7280; --danger: #d03050; --success: #1a7f4b; --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; min-height: 100vh; padding: 0 0 60px; }
+  .header { border-bottom: 1px solid var(--border); padding: 20px 40px; display: flex; align-items: center; gap: 16px; position: sticky; top: 0; background: #f5f6f8; z-index: 100; }
+  .logo { width: 36px; height: 36px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; color: #fff; }
+  .header-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  .header-sub { font-size: 12px; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 1px; }
+  .hbadge { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 11px; padding: 4px 10px; border-radius: 20px; background: rgba(0,115,230,0.08); color: var(--accent); border: 1px solid rgba(0,115,230,0.2); }
+  .main { max-width: 1200px; margin: 0 auto; padding: 36px 40px 0; }
+  .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .upload-card { background: var(--surface); border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 24px; cursor: pointer; transition: border-color 0.2s; text-align: center; }
+  .upload-card:hover { border-color: var(--accent); }
+  .upload-card.loaded { border-style: solid; border-color: var(--accent); }
+  .upload-card input { display: none; }
+  .upload-icon { font-size: 26px; margin-bottom: 8px; }
+  .upload-label { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .upload-hint { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; }
+  .upload-status { margin-top: 8px; font-size: 11px; font-family: 'DM Mono', monospace; color: var(--accent); display: none; }
+  .upload-card.loaded .upload-status { display: block; }
+  .config-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; margin-bottom: 20px; align-items: end; }
+  .field label { display: block; font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 5px; letter-spacing: 0.5px; text-transform: uppercase; }
+  .field input { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 13px; color: var(--text); font-family: 'Syne', sans-serif; font-size: 13px; outline: none; }
+  .field input:focus { border-color: var(--accent); }
+  .detected-hint { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--success); margin-top: 5px; display: none; }
+  .run-btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 9px 28px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; height: 40px; white-space: nowrap; }
+  .run-btn:hover { opacity: 0.85; }
+  .run-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .rules-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 24px; overflow: hidden; }
+  .rules-header { padding: 13px 20px; display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; border-bottom: 1px solid transparent; }
+  .rules-header.open { border-bottom-color: var(--border); }
+  .rules-title { font-size: 13px; font-weight: 600; }
+  .rules-hint { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-left: auto; }
+  .rules-chev { color: var(--muted); font-size: 11px; transition: transform 0.2s; }
+  .rules-header.open .rules-chev { transform: rotate(180deg); }
+  .rules-body { display: none; padding: 20px; }
+  .rules-body.open { display: block; }
+  .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 10px; }
+  .threshold-row { display: flex; align-items: center; gap: 16px; margin-bottom: 6px; }
+  .threshold-row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .thresh-val { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--accent); min-width: 36px; }
+  .thresh-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 20px; }
+  .divider { height: 1px; background: var(--border); margin: 18px 0; }
+  .builtin-rules { display: flex; flex-direction: column; gap: 5px; margin-bottom: 0; }
+  .builtin-rule { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+  .builtin-rule span { color: var(--text); font-weight: 500; }
+  .alias-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+  .alias-row { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; }
+  .alias-row input { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; color: var(--text); font-family: 'DM Mono', monospace; font-size: 11px; outline: none; }
+  .alias-row input:focus { border-color: var(--accent); }
+  .alias-arrow { color: var(--muted); font-size: 12px; }
+  .alias-rm { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+  .alias-rm:hover { color: var(--danger); }
+  .add-btn { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 11px; padding: 6px 14px; cursor: pointer; }
+  .add-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .strip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .strip-tag { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-family: 'DM Mono', monospace; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  .strip-tag button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; }
+  .strip-tag button:hover { color: var(--danger); }
+  .add-strip-row { display: flex; gap: 8px; }
+  .add-strip-row input { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; color: var(--text); font-family: 'DM Mono', monospace; font-size: 11px; width: 200px; outline: none; }
+  .add-strip-row input:focus { border-color: var(--accent); }
+  #results { display: none; }
+  .results-header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  .results-title { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .stat-pill { font-family: 'DM Mono', monospace; font-size: 11px; padding: 4px 11px; border-radius: 20px; border: 1px solid; }
+  .stat-pill.red { color: var(--danger); border-color: rgba(208,48,80,0.25); background: rgba(208,48,80,0.07); }
+  .stat-pill.blue { color: var(--accent); border-color: rgba(0,115,230,0.25); background: rgba(0,115,230,0.07); }
+  .stat-pill.warn { color: var(--warn); border-color: rgba(176,125,0,0.25); background: rgba(176,125,0,0.07); }
+  .stat-pill.orange { color: var(--accent2); border-color: rgba(232,80,10,0.25); background: rgba(232,80,10,0.07); }
+  .export-btn { margin-left: auto; background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 7px 18px; font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .export-btn:hover { background: rgba(0,115,230,0.07); }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+  .tab { padding: 9px 18px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: 'DM Mono', monospace; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .search-row { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
+  .search-row input { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 13px; color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; outline: none; width: 240px; }
+  .search-row input:focus { border-color: var(--accent); }
+  .row-count { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-left: auto; }
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { background: var(--surface2); padding: 9px 12px; text-align: left; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
+  thead th:hover { color: var(--text); }
+  thead th.sort-asc::after { content: ' ↑'; color: var(--accent); }
+  thead th.sort-desc::after { content: ' ↓'; color: var(--accent); }
+  thead th.ns { cursor: default; }
+  thead th.ns:hover { color: var(--muted); }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  tbody td { padding: 9px 12px; vertical-align: middle; }
+  .td-name { font-weight: 600; font-size: 12px; }
+  .td-mono { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+  .td-date { font-family: 'DM Mono', monospace; font-size: 11px; }
+  .bg { display: inline-block; font-family: 'DM Mono', monospace; font-size: 10px; padding: 2px 8px; border-radius: 10px; }
+  .bg-blue { background: rgba(0,115,230,0.08); color: var(--accent); border: 1px solid rgba(0,115,230,0.2); }
+  .bg-warn { background: rgba(176,125,0,0.08); color: var(--warn); border: 1px solid rgba(176,125,0,0.2); }
+  .bg-orange { background: rgba(232,80,10,0.08); color: var(--accent2); border: 1px solid rgba(232,80,10,0.2); }
+  .bg-green { background: rgba(26,127,75,0.08); color: var(--success); border: 1px solid rgba(26,127,75,0.2); }
+  .act-btn { background: none; border: 1px solid var(--border); border-radius: 5px; font-family: 'DM Mono', monospace; font-size: 10px; padding: 3px 9px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+  .act-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .act-btn.d:hover { border-color: var(--danger); color: var(--danger); }
+  .act-btn.s:hover { border-color: var(--success); color: var(--success); }
+  .acts { display: flex; gap: 5px; flex-wrap: wrap; }
+  .notice { font-size: 12px; font-family: 'DM Mono', monospace; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; }
+  .notice.warn { color: #7a5c00; background: rgba(176,125,0,0.07); border: 1px solid rgba(176,125,0,0.2); }
+  .notice.orange { color: #a03800; background: rgba(232,80,10,0.07); border: 1px solid rgba(232,80,10,0.2); }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); font-size: 13px; }
+  #loading { display: none; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">G</div>
+  <div><div class="header-title">Game Gap Analysis</div><div class="header-sub">Light &amp; Wonder · Africa Portfolio</div></div>
+  <div class="hbadge">v1.1</div>
+</div>
+<div class="main">
+
+  <div class="upload-grid">
+    <div class="upload-card" onclick="document.getElementById('f-roadmap').click()">
+      <input type="file" id="f-roadmap" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'roadmap')">
+      <div class="upload-icon">📋</div>
+      <div class="upload-label">Supplier Roadmap</div>
+      <div class="upload-hint">.xlsx · col H = release date</div>
+      <div class="upload-status" id="st-roadmap"></div>
+    </div>
+    <div class="upload-card" onclick="document.getElementById('f-live').click()">
+      <input type="file" id="f-live" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'live')">
+      <div class="upload-icon">🎮</div>
+      <div class="upload-label">Operator Live Games</div>
+      <div class="upload-hint">.xlsx / .csv · game in col A</div>
+      <div class="upload-status" id="st-live"></div>
+    </div>
+  </div>
+
+  <div class="config-row">
+    <div class="field">
+      <label>Operator name</label>
+      <input type="text" id="op-name" placeholder="Auto-detected or enter manually">
+      <div class="detected-hint" id="op-detected"></div>
+    </div>
+    <div class="field">
+      <label>Roadmap cutoff date</label>
+      <input type="date" id="cutoff" value="2026-04-30">
+    </div>
+    <button class="run-btn" id="run-btn" onclick="runAnalysis()" disabled>Run Analysis →</button>
+  </div>
+
+  <div class="rules-panel">
+    <div class="rules-header" onclick="this.classList.toggle('open');document.getElementById('rb').classList.toggle('open')">
+      <span style="font-size:14px">⚙️</span>
+      <span class="rules-title">Matching Rules</span>
+      <span class="rules-hint">built-in rules · fuzzy threshold · custom aliases · strip patterns</span>
+      <span class="rules-chev">▼</span>
+    </div>
+    <div class="rules-body" id="rb">
+      <div class="sec-title">Built-in Rules (always applied)</div>
+      <div class="builtin-rules">
+        <div class="builtin-rule"><span>Coin Combo</span> — word-order swap: "Perfect Peacock Coin Combo" = "Coin Combo Perfect Peacock"</div>
+        <div class="builtin-rule"><span>RLH / RLP</span> — Rich Little Hens / Rich Little Piggies</div>
+        <div class="builtin-rule"><span>UFL / UFLCF</span> — Ultimate Fire Link / Ultimate Fire Link Cash Falls</div>
+        <div class="builtin-rule"><span>RR / WW</span> — Rainbow Riches / Willy Wonka</div>
+        <div class="builtin-rule"><span>GDM variants</span> — "88 Fortunes 96/94" = "88 Fortunes GDM" · "Rainbow Riches 96/94" = "Rainbow Riches GDM/DUAL"</div>
+        <div class="builtin-rule"><span>Christmas / Xmas</span> — treated identically</div>
+        <div class="builtin-rule"><span>&amp; / and</span> — treated identically (e.g. "High &amp; Mighty" = "High and Mighty")</div>
+        <div class="builtin-rule"><span>Huff N Puff</span> — apostrophe variants normalised</div>
+        <div class="builtin-rule"><span>Hot Hot Blazing Lock</span> = "Hot Hot Blazing Lock Fire Pot"</div>
+        <div class="builtin-rule"><span>Stellar Cash Chicken Fox</span> = "ChickenFox5x Skillstar" and all spacing variants</div>
+        <div class="builtin-rule"><span>Medusa High &amp; Mighty</span> = "Medusa High and Mighty"</div>
+        <div class="builtin-rule"><span>Goldfish FEEDING TIME! DELUXE</span> = "Gold Fish Feeding Time DT"</div>
+        <div class="builtin-rule"><span>Mighty Black Knight</span> — matched regardless of 92/94/96 suffix</div>
+      </div>
+      <div class="divider"></div>
+      <div class="sec-title">Fuzzy Match Threshold</div>
+      <div class="threshold-row">
+        <input type="range" id="threshold" min="60" max="95" value="82" oninput="document.getElementById('tv').textContent=this.value+'%'">
+        <span class="thresh-val" id="tv">82%</span>
+      </div>
+      <div class="thresh-labels"><span>Loose (more matches)</span><span>Strict (fewer matches)</span></div>
+      <div class="divider"></div>
+      <div class="sec-title">Custom Aliases</div>
+      <div class="alias-list" id="al"></div>
+      <button class="add-btn" onclick="addAlias()">+ Add alias</button>
+      <div class="divider"></div>
+      <div class="sec-title">Strip Patterns</div>
+      <div class="strip-list" id="sl"></div>
+      <div class="add-strip-row">
+        <input type="text" id="ns" placeholder="e.g. BuyPass" onkeydown="if(event.key==='Enter')addStrip()">
+        <button class="add-btn" onclick="addStrip()">+ Add</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading"></div>
+
+  <div id="results">
+    <div class="results-header">
+      <div class="results-title" id="res-title">Gap Analysis</div>
+      <span class="stat-pill blue" id="p-coverage" style="font-size:13px;font-weight:600">—</span>
+      <span class="stat-pill red" id="p-missing">—</span>
+      <span class="stat-pill blue" id="p-matched">—</span>
+      <span class="stat-pill warn" id="p-review">—</span>
+      <span class="stat-pill orange" id="p-liveonly">—</span>
+      <button class="export-btn" onclick="exportExcel()">↓ Export Excel</button>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('missing')">Not Live</div>
+      <div class="tab" onclick="switchTab('review')">Needs Review</div>
+      <div class="tab" onclick="switchTab('live-only')">Live Not On Roadmap</div>
+      <div class="tab" onclick="switchTab('matched')">All Matched</div>
+    </div>
+
+    <div class="tab-panel active" id="tab-missing">
+      <div class="search-row">
+        <input type="text" placeholder="Search games..." oninput="filterTable('tbl-missing',this.value)">
+        <span class="row-count" id="cnt-missing"></span>
+      </div>
+      <div class="table-wrap"><table id="tbl-missing">
+        <thead><tr>
+          <th onclick="srt('tbl-missing',0)">Game Name</th>
+          <th onclick="srt('tbl-missing',1)">Type</th>
+          <th onclick="srt('tbl-missing',2)">Studio</th>
+          <th onclick="srt('tbl-missing',3)">ID (92%)</th>
+          <th onclick="srt('tbl-missing',4)">ID (94%)</th>
+          <th onclick="srt('tbl-missing',5)">ID (96%)</th>
+          <th onclick="srt('tbl-missing',6)">Released</th>
+          <th onclick="srt('tbl-missing',7)">MER</th>
+          <th onclick="srt('tbl-missing',8)">App Ref#</th>
+          <th onclick="srt('tbl-missing',9)">WCGRB</th>
+          <th onclick="srt('tbl-missing',10)">Approval Letter</th>
+          <th onclick="srt('tbl-missing',11)">Marketing Assets</th>
+          <th class="ns">Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+
+    <div class="tab-panel" id="tab-review">
+      <div class="notice warn">⚠ Uncertain matches — below threshold but above 60%. Confirm if same game, or send to Not Live.</div>
+      <div class="table-wrap"><table id="tbl-review">
+        <thead><tr>
+          <th onclick="srt('tbl-review',0)">Roadmap Name</th>
+          <th onclick="srt('tbl-review',1)">Closest Live Match</th>
+          <th onclick="srt('tbl-review',2)">Score</th>
+          <th onclick="srt('tbl-review',3)">ID (96%)</th>
+          <th onclick="srt('tbl-review',4)">App Ref#</th>
+          <th onclick="srt('tbl-review',5)">WCGRB</th>
+          <th onclick="srt('tbl-review',6)">Released</th>
+          <th class="ns">Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+
+    <div class="tab-panel" id="tab-live-only">
+      <div class="notice orange">Live at operator but not matched to roadmap — possible name mismatch, third-party content, or legacy title.</div>
+      <div class="search-row">
+        <input type="text" placeholder="Search..." oninput="filterTable('tbl-liveonly',this.value)">
+        <span class="row-count" id="cnt-liveonly"></span>
+      </div>
+      <div class="table-wrap"><table id="tbl-liveonly">
+        <thead><tr>
+          <th onclick="srt('tbl-liveonly',0)">Game Name (operator)</th>
+          <th onclick="srt('tbl-liveonly',1)">Provider</th>
+          <th class="ns">Note</th>
+          <th class="ns">Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+
+    <div class="tab-panel" id="tab-matched">
+      <div class="search-row">
+        <input type="text" placeholder="Search matched games..." oninput="filterTable('tbl-matched',this.value)">
+        <span class="row-count" id="cnt-matched"></span>
+      </div>
+      <div class="table-wrap"><table id="tbl-matched">
+        <thead><tr>
+          <th onclick="srt('tbl-matched',0)">Roadmap Name</th>
+          <th onclick="srt('tbl-matched',1)">Live Name</th>
+          <th onclick="srt('tbl-matched',2)">Match Type</th>
+          <th onclick="srt('tbl-matched',3)">ID (96%)</th>
+          <th onclick="srt('tbl-matched',4)">App Ref#</th>
+          <th class="ns">Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let roadmapData=null, liveData=null;
+let notLiveList=[], reviewList=[], matchedList=[], liveOnlyList=[];
+let roadmapLinks={}; // game name → marketing assets hyperlink URL
+let stripPatterns=[' 96','_96',' 94','_94',' 92','_92',' uk',' eu',' (dual)',' dual','buypass','buy pass',' hq',' gdm'];
+let aliases=[];
+
+const EQUIV=[
+  {c:'88 fortunes',v:['88 fortunes gdm','88 fortunes 96','88 fortunes 94','88 fortunes 92']},
+  {c:'rainbow riches',v:['rainbow riches gdm','rainbow riches 96','rainbow riches 94','rainbow riches dual','rainbow riches - gdm','rainbow riches dual 96']},
+  {c:'mighty black knight',v:['mighty black knight 96','mighty black knight 94','mighty black knight 92']},
+  {c:'hot hot blazing lock',v:['hot hot blazing lock fire pot','hot hot blazing lock fire pot 96','hot hot blazing lock fire pot 94']},
+  {c:'stellar cash chicken fox',v:['stellar cash chicken fox 5x skillstar','stellar cash chicken fox5x','stellar cash chicken fox 5x','stellar cash chicken fox5x skillstar','chickenfox5x skillstar','chickenfox5x','chicken fox 5x skillstar','chicken fox5x skillstar']},
+  {c:'medusa high and mighty',v:['medusa high & mighty','medusa high mighty']},
+  {c:'goldfish feeding time deluxe',v:['goldfish feeding time! deluxe','gold fish feeding time dt','goldfish feeding time dt','gold fish feeding time deluxe']},
+  {c:'rich little hens',v:['rlh']},
+  {c:'rich little piggies',v:['rlp']},
+  {c:'ultimate fire link cash falls',v:['ufl cf','uflcf']},
+  {c:'ultimate fire link',v:['ufl']},
+  {c:'rainbow riches',v:['rr']},
+  {c:'willy wonka',v:['ww']},
+];
+
+function applyEquiv(n){
+  for(const r of EQUIV){
+    if(r.v.some(v=>n===v||n.startsWith(v+' ')||n.endsWith(' '+v))) return r.c;
+    if(n===r.c||n.startsWith(r.c+' ')||n.endsWith(' '+r.c)) return r.c;
+  }
+  return n;
+}
+
+function normCoinCombo(n){
+  if(!/coin\s*combo/.test(n)) return n;
+  const rest=n.replace(/\bcoin\s*combo\b/,'').replace(/\s+/g,' ').trim();
+  return 'coin combo '+rest;
+}
+
+function norm(name){
+  if(!name) return '';
+  // Split camelCase BEFORE lowercasing (e.g. UltimateFireLinkOlveraStreet → Ultimate Fire Link Olvera Street)
+  let n=String(name).trim().replace(/([a-z])([A-Z])/g,'$1 $2');
+  n=n.toLowerCase();
+  n=n.replace(/[''`]/g,'');
+  n=n.replace(/\s*&\s*/g,' and ');
+  n=n.replace(/\bxmas\b/g,'christmas');
+  n=n.replace(/\buflcf\b/g,'ultimate fire link cash falls');
+  n=n.replace(/\bufl\b/g,'ultimate fire link');
+  n=n.replace(/\brlh\b/g,'rich little hens');
+  n=n.replace(/\brlp\b/g,'rich little piggies');
+  n=n.replace(/\bultimatefirelinkcashfalls\b/g,'ultimate fire link cash falls');
+  n=n.replace(/\bultimatefirelinkcf\b/g,'ultimate fire link cash falls');
+  n=n.replace(/\bultimatefirelink\b/g,'ultimate fire link');
+  for(const p of stripPatterns) n=n.split(p.toLowerCase()).join(' ');
+  for(const [from,to] of aliases) if(from) n=n.split(from.toLowerCase()).join(to.toLowerCase());
+  n=normCoinCombo(n);
+  n=n.replace(/[$!@#%^&*']/g,'').replace(/\s+/g,' ').trim();
+  n=applyEquiv(n);
+  return n;
+}
+
+function sim(a,b){
+  if(a===b) return 1;
+  if(!a||!b) return 0;
+  const la=a.length,lb=b.length;
+  const dp=Array.from({length:la+1},(_,i)=>[i,...Array(lb).fill(0)]);
+  for(let j=0;j<=lb;j++) dp[0][j]=j;
+  for(let i=1;i<=la;i++) for(let j=1;j<=lb;j++)
+    dp[i][j]=a[i-1]===b[j-1]?dp[i-1][j-1]:1+Math.min(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]);
+  return 1-dp[la][lb]/Math.max(la,lb);
+}
+
+function handleFile(e,type){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const json=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,dateNF:'yyyy-mm-dd'});
+    if(type==='roadmap'){
+      roadmapData=json;
+      // Extract hyperlinks from col S (index 18) — SheetJS stores them as cell.l.Target
+      roadmapLinks={};
+      const wsRaw=wb.Sheets[wb.SheetNames[0]];
+      const range=XLSX.utils.decode_range(wsRaw['!ref']||'A1');
+      for(let r=1;r<=range.e.r;r++){
+        const nameCell=wsRaw[XLSX.utils.encode_cell({r,c:0})];
+        const linkCell=wsRaw[XLSX.utils.encode_cell({r,c:18})];
+        if(nameCell&&nameCell.v&&linkCell&&linkCell.l&&linkCell.l.Target){
+          roadmapLinks[String(nameCell.v).trim()]=linkCell.l.Target;
+        }
+      }
+      document.getElementById('f-roadmap').closest('.upload-card').classList.add('loaded');
+      document.getElementById('st-roadmap').textContent=`✓ ${file.name} · ${json.length-1} rows`;
+    } else {
+      liveData=json;
+      document.getElementById('f-live').closest('.upload-card').classList.add('loaded');
+      document.getElementById('st-live').textContent=`✓ ${file.name}`;
+      const a1=json[0]&&json[0][0]?String(json[0][0]):'';
+      const m=a1.match(/Operator Group is ([^\n\r,]+)/i);
+      if(m){
+        const d=m[1].trim();
+        document.getElementById('op-name').value=d;
+        const h=document.getElementById('op-detected');
+        h.textContent='✓ Detected: '+d; h.style.display='block';
+      }
+    }
+    if(roadmapData&&liveData) document.getElementById('run-btn').disabled=false;
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderStrips(){
+  document.getElementById('sl').innerHTML=stripPatterns.map((p,i)=>
+    `<div class="strip-tag"><code>${p}</code><button onclick="removeStrip(${i})">×</button></div>`).join('');
+}
+function addStrip(){
+  const v=document.getElementById('ns').value.trim().toLowerCase();
+  if(v&&!stripPatterns.includes(v)){stripPatterns.push(v);renderStrips();}
+  document.getElementById('ns').value='';
+}
+function removeStrip(i){stripPatterns.splice(i,1);renderStrips();}
+function renderAliases(){
+  document.getElementById('al').innerHTML=aliases.map((a,i)=>
+    `<div class="alias-row">
+      <input value="${a[0]}" oninput="aliases[${i}][0]=this.value" placeholder="From">
+      <span class="alias-arrow">→</span>
+      <input value="${a[1]}" oninput="aliases[${i}][1]=this.value" placeholder="To">
+      <button class="alias-rm" onclick="removeAlias(${i})">×</button>
+    </div>`).join('');
+}
+function addAlias(){aliases.push(['','']);renderAliases();}
+function removeAlias(i){aliases.splice(i,1);renderAliases();}
+
+renderStrips(); renderAliases();
+
+function runAnalysis(){
+  document.getElementById('results').style.display='none';
+  try{doAnalysis();}catch(e){alert('Error: '+e.message);}
+}
+
+function doAnalysis(){
+  const cutoff=new Date(document.getElementById('cutoff').value);
+  const threshold=parseInt(document.getElementById('threshold').value)/100;
+
+  const roadmap=[];
+  for(let i=1;i<roadmapData.length;i++){
+    const row=roadmapData[i];
+    if(!row[0]) continue;
+    const rel=new Date(row[7]);
+    if(isNaN(rel)||rel>cutoff) continue;
+    roadmap.push({
+      name:String(row[0]).trim(), type:row[1]||'', studio:row[2]||'', rtps:row[3]||'',
+      id92:row[4]||'', id94:row[5]||'', id96:row[6]||'',
+      release:rel, mer:row[8]||'', appRef:row[9]||'', wcgrb:row[10]||'',
+      approval:row[11]||'', marketing:row[18]||''
+    });
+  }
+
+  const live=[];
+  let startRow=0;
+  for(let i=0;i<liveData.length;i++){
+    if(liveData[i][0]&&String(liveData[i][0]).trim().toLowerCase()==='game'){startRow=i+1;break;}
+  }
+  for(let i=startRow;i<liveData.length;i++){
+    const row=liveData[i];
+    if(row[0]&&String(row[0]).trim()) live.push({name:String(row[0]).trim(),provider:row[1]||''});
+  }
+
+  const liveMap=new Map();
+  for(const g of live){const k=norm(g.name);if(!liveMap.has(k))liveMap.set(k,g);}
+
+  notLiveList=[]; reviewList=[]; matchedList=[];
+  const matchedKeys=new Set();
+
+  for(const rg of roadmap){
+    const rn=norm(rg.name);
+    if(liveMap.has(rn)){
+      const lg=liveMap.get(rn);
+      matchedList.push({roadmap:rg,live:lg,score:1.0,matchType:'exact'});
+      matchedKeys.add(rn); continue;
+    }
+    // Collect ALL candidates between 60% and threshold for review
+    let best=0,bestLg=null,bestKey=null;
+    const candidates=[];
+    for(const [lk,lg] of liveMap){
+      const s=sim(rn,lk);
+      if(s>best){best=s;bestLg=lg;bestKey=lk;}
+      if(s>=0.60&&s<threshold) candidates.push({live:lg,liveKey:lk,score:s});
+    }
+    if(best>=threshold){
+      matchedList.push({roadmap:rg,live:bestLg,score:best,matchType:'fuzzy'});
+      matchedKeys.add(bestKey);
+    } else if(candidates.length>0){
+      // Sort candidates best first
+      candidates.sort((a,b)=>b.score-a.score);
+      // reviewList entry holds roadmap game + all candidates + decision state
+      reviewList.push({roadmap:rg, candidates, currentIdx:0, rejected:[]});
+      notLiveList.push(rg);
+    } else {
+      notLiveList.push(rg);
+    }
+  }
+
+  liveOnlyList=[];
+  for(const lg of live){
+    const lk=norm(lg.name);
+    if(!matchedKeys.has(lk)){
+      let best=0;
+      for(const rg of roadmap){const s=sim(lk,norm(rg.name));if(s>best)best=s;}
+      if(best<threshold) liveOnlyList.push(lg);
+    }
+  }
+  renderResults();
+}
+
+function fmtDate(d){
+  if(!d) return '—';
+  const mo=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${d.getDate()} ${mo[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function renderResults(){
+  const op=document.getElementById('op-name').value||'Operator';
+  document.getElementById('results').style.display='block';
+  document.getElementById('res-title').textContent=`${op} · Gap Analysis`;
+  updatePills(); renderMissing(); renderReview(); renderLiveOnly(); renderMatched();
+}
+
+function updatePills(){
+  const total=matchedList.length+notLiveList.length;
+  const live=matchedList.length;
+  document.getElementById('p-coverage').textContent=`${live} of ${total} live`;
+  document.getElementById('p-missing').textContent=notLiveList.length+' missing';
+  document.getElementById('p-matched').textContent=matchedList.length+' matched';
+  document.getElementById('p-review').textContent=reviewList.length+' review';
+  document.getElementById('p-liveonly').textContent=liveOnlyList.length+' live-only';
+}
+
+function renderMissing(){
+  const tb=document.querySelector('#tbl-missing tbody');
+  tb.innerHTML=notLiveList.length?notLiveList.map((g,i)=>`
+    <tr id="mr-${i}">
+      <td class="td-name">${g.name}</td>
+      <td>${g.type||'—'}</td><td>${g.studio||'—'}</td>
+      <td class="td-mono">${g.id92||'—'}</td>
+      <td class="td-mono">${g.id94||'—'}</td>
+      <td class="td-mono">${g.id96||'—'}</td>
+      <td class="td-date">${fmtDate(g.release)}</td>
+      <td>${g.mer?`<span class="bg bg-blue">${g.mer}</span>`:'—'}</td>
+      <td class="td-mono">${g.appRef||'—'}</td>
+      <td class="td-mono">${g.wcgrb||'—'}</td>
+      <td>${g.approval||'—'}</td>
+      <td>${g.marketing||'—'}</td>
+      <td><button class="act-btn d" onclick="delMissing(${i})">✕ Remove</button></td>
+    </tr>`).join(''):'<tr><td colspan="13" class="empty-state">No missing games 🎉</td></tr>';
+  document.getElementById('cnt-missing').textContent=notLiveList.length+' games';
+}
+
+function renderReview(){
+  const tb=document.querySelector('#tbl-review tbody');
+  if(!reviewList.length){
+    tb.innerHTML='<tr><td colspan="8" class="empty-state">No uncertain matches</td></tr>';
+    return;
+  }
+  tb.innerHTML=reviewList.map((r,i)=>{
+    const cand=r.candidates[r.currentIdx];
+    const hasMore=r.candidates.length>1;
+    const candNum=hasMore?` <span style="font-size:10px;color:var(--muted)">(${r.currentIdx+1}/${r.candidates.length})</span>`:'';
+    return `<tr id="rr-${i}">
+      <td class="td-name">${r.roadmap.name}</td>
+      <td style="color:var(--warn);font-size:12px">${cand.live.name}${candNum}</td>
+      <td><span class="bg bg-warn">${Math.round(cand.score*100)}%</span></td>
+      <td class="td-mono">${r.roadmap.id96||'—'}</td>
+      <td class="td-mono">${r.roadmap.appRef||'—'}</td>
+      <td class="td-mono">${r.roadmap.wcgrb||'—'}</td>
+      <td class="td-date">${fmtDate(r.roadmap.release)}</td>
+      <td><div class="acts">
+        <button class="act-btn s" onclick="confirmMatch(${i})">✓ Match</button>
+        <button class="act-btn d" onclick="rejectCandidate(${i})">✕ Not a match</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderLiveOnly(){
+  const tb=document.querySelector('#tbl-liveonly tbody');
+  tb.innerHTML=liveOnlyList.length?liveOnlyList.map((g,i)=>`
+    <tr id="lo-${i}">
+      <td class="td-name">${g.name}</td>
+      <td class="td-mono">${g.provider||'—'}</td>
+      <td><span class="bg bg-orange">Review — name mismatch or other supplier</span></td>
+      <td><button class="act-btn d" onclick="delLiveOnly(${i})">✕ Remove</button></td>
+    </tr>`).join(''):'<tr><td colspan="4" class="empty-state">All live games matched ✓</td></tr>';
+  document.getElementById('cnt-liveonly').textContent=liveOnlyList.length+' games';
+}
+
+function renderMatched(){
+  const tb=document.querySelector('#tbl-matched tbody');
+  tb.innerHTML=matchedList.length?matchedList.map((m,i)=>`
+    <tr id="mm-${i}">
+      <td class="td-name">${m.roadmap.name}</td>
+      <td style="font-size:11px;color:var(--muted)">${m.live?.name||'—'}</td>
+      <td>${m.matchType==='exact'?'<span class="bg bg-green">exact</span>':m.matchType==='validated'?'<span class="bg bg-green">validated</span>':`<span class="bg bg-warn">fuzzy ${Math.round(m.score*100)}%</span>`}</td>
+      <td class="td-mono">${m.roadmap.id96||'—'}</td>
+      <td class="td-mono">${m.roadmap.appRef||'—'}</td>
+      <td><button class="act-btn d" onclick="matchedToNotLive(${i})">→ Not Live</button></td>
+    </tr>`).join(''):'<tr><td colspan="6" class="empty-state">No matches</td></tr>';
+  document.getElementById('cnt-matched').textContent=matchedList.length+' games';
+}
+
+function delMissing(i){notLiveList.splice(i,1);renderMissing();updatePills();}
+function delLiveOnly(i){liveOnlyList.splice(i,1);renderLiveOnly();updatePills();}
+
+// Confirm: this candidate IS a match — move to matched, remove from notLive
+function confirmMatch(i){
+  const r=reviewList[i];
+  const cand=r.candidates[r.currentIdx];
+  matchedList.push({roadmap:r.roadmap,live:cand.live,score:cand.score,matchType:'validated'});
+  // Remove from notLive
+  const idx=notLiveList.findIndex(g=>g.name===r.roadmap.name);
+  if(idx>-1) notLiveList.splice(idx,1);
+  reviewList.splice(i,1);
+  renderReview();renderMissing();renderMatched();updatePills();
+}
+
+// Reject: this candidate is NOT a match — advance to next candidate or confirm as Not Live
+function rejectCandidate(i){
+  const r=reviewList[i];
+  r.rejected.push(r.currentIdx);
+  // Try next non-rejected candidate
+  let next=null;
+  for(let j=0;j<r.candidates.length;j++){
+    if(!r.rejected.includes(j)){next=j;break;}
+  }
+  if(next!==null){
+    r.currentIdx=next;
+    renderReview();
+  } else {
+    // All candidates rejected — game stays in Not Live, remove from review
+    reviewList.splice(i,1);
+    renderReview();updatePills();
+  }
+}
+
+function matchedToNotLive(i){
+  notLiveList.push(matchedList[i].roadmap);
+  matchedList.splice(i,1);
+  renderMatched();renderMissing();updatePills();
+}
+
+function switchTab(name){
+  const names=['missing','review','live-only','matched'];
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',names[i]===name));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));
+}
+
+function filterTable(id,q){
+  q=q.toLowerCase();
+  document.querySelectorAll(`#${id} tbody tr`).forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q)?'':'none';});
+}
+
+let ss={};
+function srt(id,col){
+  const k=`${id}-${col}`;
+  const asc=ss[k]!=='asc'; ss[k]=asc?'asc':'desc';
+  const tb=document.querySelector(`#${id} tbody`);
+  Array.from(tb.querySelectorAll('tr')).sort((a,b)=>{
+    const av=a.cells[col]?.textContent.trim()||'',bv=b.cells[col]?.textContent.trim()||'';
+    return asc?av.localeCompare(bv):bv.localeCompare(av);
+  }).forEach(r=>tb.appendChild(r));
+  document.querySelectorAll(`#${id} thead th`).forEach((th,i)=>{
+    th.classList.remove('sort-asc','sort-desc');
+    if(i===col) th.classList.add(asc?'sort-asc':'sort-desc');
+  });
+}
+
+function exportExcel(){
+  const op=document.getElementById('op-name').value||'Operator';
+  const date=new Date().toISOString().slice(0,10);
+  const wb=XLSX.utils.book_new();
+
+  // Headers — correct order matching roadmap: 92, 94, 96
+  const headers=['Game Name','Type','Studio','ID (92%)','ID (94%)','ID (96%)','Release Date','MER','App Ref#','WCGRB','Approval Letter','Marketing Assets'];
+
+  // Build worksheet data
+  const wsData=[headers];
+  const hyperlinks=[]; // {row, col, url}
+
+  notLiveList.forEach((g,i)=>{
+    const url=roadmapLinks[g.name]||'';
+    wsData.push([
+      g.name, g.type||'', g.studio||'',
+      g.id92||'', g.id94||'', g.id96||'',
+      fmtDate(g.release), g.mer||'',
+      g.appRef||'', g.wcgrb||'', g.approval||'',
+      url ? 'Marketing Assets' : (g.marketing||'')
+    ]);
+    if(url) hyperlinks.push({row:i+1, col:11, url});
+  });
+
+  const ws=XLSX.utils.aoa_to_sheet(wsData);
+
+  // Column widths matching roadmap style
+  ws['!cols']=[
+    {wch:44},{wch:9},{wch:13},{wch:12},{wch:12},{wch:12},
+    {wch:14},{wch:12},{wch:20},{wch:14},{wch:20},{wch:20}
+  ];
+
+  // Freeze header row
+  ws['!freeze']={xSplit:0,ySplit:1};
+
+  // Apply header styling (grey fill, bold) and hyperlinks via cell properties
+  const range=XLSX.utils.decode_range(ws['!ref']);
+
+  // Style header row
+  for(let c=0;c<=range.e.c;c++){
+    const addr=XLSX.utils.encode_cell({r:0,c});
+    if(!ws[addr]) continue;
+    ws[addr].s={
+      fill:{patternType:'solid',fgColor:{rgb:'D6D6D6'}},
+      font:{bold:true,name:'Calibri',sz:11},
+      alignment:{vertical:'center'},
+      border:{bottom:{style:'thin',color:{rgb:'AAAAAA'}}}
+    };
+  }
+
+  // Style data rows + apply hyperlinks
+  for(let r=1;r<=range.e.r;r++){
+    const fill=r%2===0?{patternType:'solid',fgColor:{rgb:'F5F5F5'}}:{patternType:'none'};
+    for(let c=0;c<=range.e.c;c++){
+      const addr=XLSX.utils.encode_cell({r,c});
+      if(!ws[addr]) ws[addr]={t:'s',v:''};
+      ws[addr].s={fill, font:{name:'Calibri',sz:10}, alignment:{vertical:'center'}};
+    }
+  }
+
+  // Apply hyperlinks to Marketing Assets column
+  hyperlinks.forEach(({row,col,url})=>{
+    const addr=XLSX.utils.encode_cell({r:row,c:col});
+    if(!ws[addr]) ws[addr]={t:'s',v:'Marketing Assets'};
+    ws[addr].l={Target:url};
+    ws[addr].s={
+      fill:ws[addr].s?.fill||{patternType:'none'},
+      font:{name:'Calibri',sz:10,color:{rgb:'0563C1'},underline:true},
+      alignment:{vertical:'center'}
+    };
+  });
+
+  // MER column — colour Approved green, Pending orange
+  for(let r=1;r<=range.e.r;r++){
+    const addr=XLSX.utils.encode_cell({r,c:7});
+    if(!ws[addr]) continue;
+    const val=String(ws[addr].v||'').toLowerCase();
+    if(val==='approved') ws[addr].s={...ws[addr].s, font:{name:'Calibri',sz:10,color:{rgb:'1A7F4B'},bold:true}};
+    else if(val==='pending') ws[addr].s={...ws[addr].s, font:{name:'Calibri',sz:10,color:{rgb:'B07D00'},bold:true}};
+  }
+
+  XLSX.utils.book_append_sheet(wb,ws,`${op} Gap Analysis`);
+  XLSX.writeFile(wb,`${op.replace(/\s+/g,'_')}_Gap_Analysis_${date}.xlsx`,{cellStyles:true});
+}
+</script>
+</body>
+</html>
